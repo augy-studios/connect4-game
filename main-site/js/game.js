@@ -69,7 +69,7 @@ function saveSetup() {
 const MODE_NOTES = {
   computer: "You are Red. A win goes on the leaderboard when the game starts online on a new seed.",
   local: "Two players taking turns on this device. Not scored.",
-  network: "Play someone on the same wifi, or sharing a hotspot. The host is Red. Wins are scored when the game starts online on a new seed.",
+  network: "Play someone on another device, best on the same wifi or a hotspot. The host is Red. Wins are scored when the game starts online on a new seed.",
 };
 
 const SEED_NOTE = "Leave it empty for a new, scored game, or paste a seed to replay that game for practice.";

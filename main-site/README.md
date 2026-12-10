@@ -9,10 +9,10 @@ the files are served as they are, and `api/` holds the serverless functions.
 | `404.html`, `404.css` | The shared not-found page, left as it was. |
 | `sw.js` | Service worker: the offline shell, and the update bar's waiting worker. |
 | `manifest.json` | PWA manifest. |
-| `css/theme.css` | The uwuapps theme, verbatim from `uwuapps-theme.md`, time-based mode included. |
+| `css/theme.css` | The uwuapps theme, verbatim from `docs/uwuapps-theme.md`, time-based mode included. |
 | `css/style.css` | Layout and the board. Disc, board and QR colours are tokens at the top. |
 | `js/` | ES modules, below. |
-| `api/` | The leaderboard API, below. |
+| `api/` | The leaderboard API and the relay credentials, below. |
 | `images/` | Manifest screenshots, at the sizes `manifest.json` gives. |
 
 ## js
@@ -28,7 +28,7 @@ browser and the server always agree on a game.
 | `board.js` | The board on screen: tap a column, or arrow keys and Enter, or the number keys 1 to 7. |
 | `game.js` | The game screen: setup, play, undo, result, submit, saving. |
 | `replay.js` | The instant replay. |
-| `net.js` | Pairing over PeerJS, STUN only, from `STUN-p2p-spec.md`. |
+| `net.js` | Pairing over PeerJS, from `docs/STUN-p2p-spec.md`, with the TURN fallback of `docs/CFTURN-p2p-spec.md`. |
 | `multiplayer.js` | Network games on top of `net.js`: hosting, joining, and the messages. |
 | `qr.js` | QR encoder for the join link, from uwuPromptr, so it works offline. |
 | `confetti.js` | Confetti for a win, in the theme's colours. Off under reduced motion. |
@@ -149,13 +149,33 @@ played the moves.
 
 ## Network games
 
-Per `STUN-p2p-spec.md`: STUN only, no TURN relay. **Both devices have to be
-on the same network**: the same wifi, or one sharing a hotspot with the
-other. PeerJS loads from cdnjs only when somebody hosts or joins, and is never
-cached. The host holds the game and sends it in full 20 times a second; the
-guest sends moves and undo requests. A guest that reloads or drops rejoins
-with the same code, and leaving on purpose retires it. A join link is
-`/?join=CODE`.
+Per `docs/STUN-p2p-spec.md` and `docs/CFTURN-p2p-spec.md`. PeerJS loads from
+cdnjs only when somebody hosts or joins, and is never cached. The host holds
+the game and sends it in full 20 times a second; the guest sends moves and
+undo requests. A guest that reloads or drops rejoins with the same code, and
+leaving on purpose retires it. A join link is `/?join=CODE`.
+
+**Direct first, relay second.** A guest first tries for 15 seconds with STUN
+only, which works on the same wifi or a hotspot. If that cannot reach the
+host, it fetches TURN credentials from `/api/turn` and tries once more, for
+20 seconds, with Cloudflare's relay added. The screen says "Trying another
+route." meanwhile, and never shows the failure in between. After 5 seconds of
+a slow direct attempt the credentials are fetched ahead. A code that needed
+the relay is remembered for the tab (sessionStorage), so a reconnect goes
+straight to it. If the credentials cannot be had (403, 429, 503, offline),
+the guest shows the same "could not reach" message as without the relay. A
+wrong code or a broker error never touches the relay. The host is unchanged
+and stays STUN only; a relayed guest shows "via relay" once connected.
+
+The relay carries DTLS encrypted packets: Cloudflare sees both IP addresses
+and how much passes, never the moves. Credentials live only in memory, never
+in storage. No TURN URL is in the site's files; `scripts/check-turn.mjs`
+fails if one appears.
+
+To test the relay on purpose, open the console on the guest and run
+`(await import("/js/multiplayer.js")).join("CODE", { forceRelay: true })`,
+then check the selected pair in `chrome://webrtc-internals` or
+`about:webrtc`: it should have a `relay` candidate.
 
 ## Offline and updates
 
@@ -177,6 +197,7 @@ every change to anything in this directory.
 | `POST /api/game/finish` | `game_id, client_key, moves` | `elapsed_ms` |
 | `POST /api/game/submit` | `game_id, client_key, name, side, moves, turns, undos?` | `name, score, elapsed_ms, rank, best_score, total, games, total_rank` |
 | `POST /api/leaderboard/name` | `name` | `name`, cleaned, or a `400` saying why not |
+| `POST /api/turn` | `{}` | `iceServers, ttl`: Cloudflare TURN credentials for 4 hours |
 | `GET /api/leaderboard` | `?board=best` or `?board=total` | `board, entries`, cached 30 s |
 
 `mode` is `computer` or `network`; `level` is `easy`, `medium`, `hard` or
@@ -187,6 +208,12 @@ every change to anything in this directory.
 game, so `vercel.json` gives it up to 60 seconds, although an Expert game
 takes around a second.
 
+`/api/turn` answers only pages on this same site, plus any origin listed in
+`TURN_ALLOWED_ORIGINS`, and `403` to anything else. It answers `503` when
+switched off or not configured, and `502` when Cloudflare fails. It does not
+need Supabase. Its rate limit, 30 an address per minute, is a Vercel Firewall
+rule, set in the dashboard rather than in code: see the root README.
+
 ## Environment variables (Vercel)
 
 Documented in `.env.example`. `.vercelignore` keeps every env file out of
@@ -196,3 +223,7 @@ deployments, since anything in this directory would otherwise be served.
 | --- | --- |
 | `SUPABASE_URL` | The shared uwuapps project. |
 | `SUPABASE_SERVICE_KEY` | Service role key. Server side only, never sent to a browser. |
+| `CF_TURN_KEY_ID` | Cloudflare TURN key ID. Without it, network games stay STUN only. |
+| `CF_TURN_API_TOKEN` | That key's API token. Server side only, never sent to a browser. |
+| `TURN_ALLOWED_ORIGINS` | Optional. Extra origins allowed to use `/api/turn`, comma separated. |
+| `TURN_DISABLED` | Optional. Any value switches the relay off, after a redeploy. |

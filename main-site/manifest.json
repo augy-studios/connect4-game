@@ -1,7 +1,7 @@
 {
     "name": "Connect 4 Game by UwU Apps",
     "short_name": "Connect 4",
-    "description": "Play Connect 4 against the computer from Easy to Expert, on one device, or with a friend on the same wifi. Unlimited undo, instant replays and a leaderboard. Works offline.",
+    "description": "Play Connect 4 against the computer from Easy to Expert, on one device, or with a friend on another device. Unlimited undo, instant replays and a leaderboard. Works offline.",
     "icons": [{
             "src": "/XCF-192.png",
             "type": "image/png",
