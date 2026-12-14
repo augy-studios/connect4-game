@@ -84,6 +84,31 @@ is two players, so there is no size picker.
 - Vercel Firewall rule, set by hand in the dashboard: path `/api/match`, keyed
   by IP, 120 requests per 60 seconds, Deny.
 
+## Live chat
+
+In every network game and online match, in the lobby and during play, a
+speech bubble button opens a small chat panel.
+
+- Peer to peer only, over the game's own connection, relayed by the host.
+  Nothing is sent to or stored on any server, and it is gone when the game
+  ends.
+- Free text up to 140 characters, plus one-tap quick reactions. The host runs
+  every message (its own included) through the GFTV word filter
+  (`js/chat-core.js`, the same lists as links.gftv.asia), strips links, and
+  relays the cleaned text; a guest's own copy of the filter is only a courtesy.
+- Rate limit, enforced by the host: 3 messages per 5 seconds per player, then
+  "Slow down a little."
+- Mute the other player (this device, this session) from the panel. Chat can be
+  turned off in Settings or from the panel: no chat button, nothing sent,
+  incoming chat dropped (a host still relays for the other player).
+- The host can remove the other player ("Remove" in the panel, with a
+  confirm). The guest sees "The host removed you from the game.", and its peer
+  id is refused for the rest of the session. The host's code is replaced, as
+  when a guest leaves.
+- `js/chat-relay.js` holds the host's decisions with no DOM, tested by
+  `scripts/test-chat.mjs`. An older build ignores chat messages it does not
+  know, so `PROTOCOL_VERSION` is unchanged.
+
 ## The relay: cost and emergency stop
 
 Cloudflare bills relayed data sent to clients: the first 1,000 GB a month is
@@ -115,6 +140,7 @@ node scripts/check-turn.mjs        # no TURN URL or credential in the site
 node scripts/test-engine.mjs       # rules, seeds, the computer, scoring
 node scripts/test-verify.mjs       # the API's game check, without a database
 node scripts/test-match.mjs        # /api/match input checks, without a database
+node scripts/test-chat.mjs         # chat filter, rate limit, host relay and kick list
 ```
 
 **If you change `main-site/js/engine.js`,** games played on the old build stop

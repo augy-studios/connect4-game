@@ -30,6 +30,7 @@ browser and the server always agree on a game.
 | `replay.js` | The instant replay. |
 | `net.js` | Pairing over PeerJS, from `docs/STUN-p2p-spec.md`, with the TURN fallback of `docs/CFTURN-p2p-spec.md`. |
 | `matchmaking.js` | The online match search: polls `/api/match` until paired. |
+| `chat-core.js`, `chat-relay.js`, `chat.js` | Live chat: the shared filter and rate limit, the host's relay decisions, and the panel. |
 | `multiplayer.js` | Network games on top of `net.js`: hosting, joining, and the messages. |
 | `qr.js` | QR encoder for the join link, from uwuPromptr, so it works offline. |
 | `confetti.js` | Confetti for a win, in the theme's colours. Off under reduced motion. |
@@ -201,6 +202,31 @@ is two players, so there is no size picker.
   is scored as usual.
 - Vercel Firewall rule, set by hand in the dashboard: path `/api/match`, keyed
   by IP, 120 requests per 60 seconds, Deny.
+
+## Live chat
+
+In every network game and online match, in the lobby and during play, a
+speech bubble button opens a small chat panel.
+
+- Peer to peer only, over the game's own connection, relayed by the host.
+  Nothing is sent to or stored on any server, and it is gone when the game
+  ends.
+- Free text up to 140 characters, plus one-tap quick reactions. The host runs
+  every message (its own included) through the GFTV word filter
+  (`js/chat-core.js`, the same lists as links.gftv.asia), strips links, and
+  relays the cleaned text; a guest's own copy of the filter is only a courtesy.
+- Rate limit, enforced by the host: 3 messages per 5 seconds per player, then
+  "Slow down a little."
+- Mute the other player (this device, this session) from the panel. Chat can be
+  turned off in Settings or from the panel: no chat button, nothing sent,
+  incoming chat dropped (a host still relays for the other player).
+- The host can remove the other player ("Remove" in the panel, with a
+  confirm). The guest sees "The host removed you from the game.", and its peer
+  id is refused for the rest of the session. The host's code is replaced, as
+  when a guest leaves.
+- `js/chat-relay.js` holds the host's decisions with no DOM, tested by
+  `scripts/test-chat.mjs`. An older build ignores chat messages it does not
+  know, so `PROTOCOL_VERSION` is unchanged.
 
 ## Offline and updates
 
