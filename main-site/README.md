@@ -29,6 +29,7 @@ browser and the server always agree on a game.
 | `game.js` | The game screen: setup, play, undo, result, submit, saving. |
 | `replay.js` | The instant replay. |
 | `net.js` | Pairing over PeerJS, from `docs/STUN-p2p-spec.md`, with the TURN fallback of `docs/CFTURN-p2p-spec.md`. |
+| `match-resume.js` | What a tab remembers of its online match so a reload can reopen it. |
 | `matchmaking.js` | The online match search: polls `/api/match` until paired. |
 | `chat-core.js`, `chat-relay.js`, `chat.js` | Live chat: the shared filter and rate limit, the host's relay decisions, and the panel. |
 | `multiplayer.js` | Network games on top of `net.js`: hosting, joining, and the messages. |
@@ -202,6 +203,15 @@ is two players, so there is no size picker.
   is scored as usual.
 - Vercel Firewall rule, set by hand in the dashboard: path `/api/match`, keyed
   by IP, 120 requests per 60 seconds, Deny.
+- A reload does not end an online match. The tab remembers it
+  (`sessionStorage`, `connect4.onlineMatch`: role, code, size, players,
+  settings, and a time it refreshes while the session is live) and drops it when
+  the player leaves, cancels or ends the party, or it is 15 minutes stale. After
+  a reload the host reopens the same code as an ordinary party, never touching
+  the stored personal host code, and starts the game by hand; the guest rejoins
+  the same code, retrying every 2 seconds for up to 20 seconds while the host
+  reloads too. It never searches again, and a game in progress restarts from
+  the lobby. Logic in `js/match-resume.js`, tested by `scripts/test-resume.mjs`.
 
 ## Live chat
 

@@ -83,6 +83,15 @@ is two players, so there is no size picker.
   is scored as usual.
 - Vercel Firewall rule, set by hand in the dashboard: path `/api/match`, keyed
   by IP, 120 requests per 60 seconds, Deny.
+- A reload does not end an online match. The tab remembers it
+  (`sessionStorage`, `connect4.onlineMatch`: role, code, size, players,
+  settings, and a time it refreshes while the session is live) and drops it when
+  the player leaves, cancels or ends the party, or it is 15 minutes stale. After
+  a reload the host reopens the same code as an ordinary party, never touching
+  the stored personal host code, and starts the game by hand; the guest rejoins
+  the same code, retrying every 2 seconds for up to 20 seconds while the host
+  reloads too. It never searches again, and a game in progress restarts from
+  the lobby. Logic in `js/match-resume.js`, tested by `scripts/test-resume.mjs`.
 
 ## Live chat
 
@@ -140,6 +149,7 @@ node scripts/check-turn.mjs        # no TURN URL or credential in the site
 node scripts/test-engine.mjs       # rules, seeds, the computer, scoring
 node scripts/test-verify.mjs       # the API's game check, without a database
 node scripts/test-match.mjs        # /api/match input checks, without a database
+node scripts/test-resume.mjs       # reopening an online match after a reload
 node scripts/test-chat.mjs         # chat filter, rate limit, host relay and kick list
 ```
 
