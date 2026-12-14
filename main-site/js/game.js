@@ -85,6 +85,7 @@ function renderSetup() {
   check("#levelPick [data-level]", "level", setup.level);
   $("levelGroup").classList.toggle("hidden", setup.mode !== "computer");
   $("joinForm").classList.toggle("hidden", setup.mode !== "network");
+  $("matchBox").classList.toggle("hidden", setup.mode !== "network");
   $("startLabel").textContent = launching ? "Starting" : setup.mode === "network" ? "Host a game" : "Start game";
   $("startBtn").disabled = launching;
   $("playNote").textContent = MODE_NOTES[setup.mode];

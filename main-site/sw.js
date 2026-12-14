@@ -38,7 +38,7 @@
 // 5. The computer's Web Worker (js/ai-worker.js) and the engine it runs are
 //    precached like any other module, so the computer plays offline.
 
-const VERSION = "connect4-v4";
+const VERSION = "connect4-v5";
 
 const SHELL = `connect4-shell-${VERSION}`;
 
@@ -71,6 +71,7 @@ const PRECACHE = [
   "/js/game.js",
   "/js/icons.js",
   "/js/leaderboard.js",
+  "/js/matchmaking.js",
   "/js/multiplayer.js",
   "/js/net.js",
   "/js/qr.js",

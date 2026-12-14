@@ -29,6 +29,7 @@ browser and the server always agree on a game.
 | `game.js` | The game screen: setup, play, undo, result, submit, saving. |
 | `replay.js` | The instant replay. |
 | `net.js` | Pairing over PeerJS, from `docs/STUN-p2p-spec.md`, with the TURN fallback of `docs/CFTURN-p2p-spec.md`. |
+| `matchmaking.js` | The online match search: polls `/api/match` until paired. |
 | `multiplayer.js` | Network games on top of `net.js`: hosting, joining, and the messages. |
 | `qr.js` | QR encoder for the join link, from uwuPromptr, so it works offline. |
 | `confetti.js` | Confetti for a win, in the theme's colours. Off under reduced motion. |
@@ -176,6 +177,30 @@ To test the relay on purpose, open the console on the guest and run
 `(await import("/js/multiplayer.js")).join("CODE", { forceRelay: true })`,
 then check the selected pair in `chrome://webrtc-internals` or
 `about:webrtc`: it should have a `relay` candidate.
+
+## Online matches
+
+"Find a match" (Network, in the setup panel) pairs a player with a stranger who
+is searching too, then plays over the usual STUN and relay pairing. Connect 4
+is two players, so there is no size picker.
+
+- `js/matchmaking.js` polls `POST /api/match` about every two seconds.
+  `api/match.js` calls the shared queue in the database
+  (`migrations/002_uwugames_matchmaking.sql`, one table for every uwugames
+  app, safe to run again).
+- Skill first: the player's percentile (0 to 1) of their best win among every
+  name's best on the leaderboard, worked out on the server by
+  `connect4_match_skill` (`migrations/003_connect4_match_skill.sql`, applied
+  by hand) from games this browser started. Only computer wins and a network
+  game's Red side link to a browser; a Yellow win does not. No history is
+  unrated, counted as 0.5. The window starts at plus or minus 0.1 and widens
+  until, after 30 seconds, anyone matches.
+- The longest waiting player hosts, with their options. A host nobody joins
+  within 30 seconds stops and offers "Search again"; a guest retries an
+  unready host for about 20 seconds. The game is the normal network game and
+  is scored as usual.
+- Vercel Firewall rule, set by hand in the dashboard: path `/api/match`, keyed
+  by IP, 120 requests per 60 seconds, Deny.
 
 ## Offline and updates
 
