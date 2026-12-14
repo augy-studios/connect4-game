@@ -7,6 +7,8 @@
 //
 // Messages, beyond the spec's hello, state, bye and full:
 //
+//   { type: "hello", v, pid }         guest to host; pid is its hidden player id,
+//                                     used only to keep a removed guest out
 //   { type: "move", col, ply }        guest to host, one move
 //   { type: "takeback", ply }         guest to host, asking to undo
 //   { type: "takeback-cancel" }       guest to host, withdrawing that
@@ -49,9 +51,13 @@ import { MATCH_KEY, makeMatchRecord, parseMatchRecord } from "./match-resume.js"
 import { getSettings } from "./settings.js";
 import { cleanChat, CHAT_MAX } from "./chat-core.js";
 import { createChatRelay, HOST_ID } from "./chat-relay.js";
+import { validPlayerId } from "./player-id.js";
 import { initChat, setSession, addMessage, showSlow, clearChat } from "./chat.js";
 
 const HOST_CODE_KEY = "connect4.hostCode";
+// sessionStorage: hidden ids of removed players, so a host reload that reopens
+// the same code keeps them out. Cleared when the host leaves on purpose.
+const BANNED_PIDS_KEY = "connect4.bannedPids";
 const LAST_CODE_KEY = "connect4.lastCode";
 // sessionStorage: the code that last needed the relay, so a reconnect in this
 // tab goes straight to it instead of failing the direct path for 15 seconds.
@@ -107,6 +113,8 @@ let hostWaitTimer = null;
 let joinRetryTimer = null;
 // Live chat: the host's clean, rate limit and kick list. Peer to peer only.
 const chatRelay = createChatRelay();
+// Hidden id each connected guest said in its hello, by peer id. Host only.
+const guestPids = new Map();
 // What the Try again button does: join the code again, or search again.
 let retryAction = "join";
 
@@ -152,7 +160,10 @@ const adapter = {
     }
   },
   leave() {
-    if (role === "host") stopHosting();
+    if (role === "host") {
+      forgetBans();
+      stopHosting();
+    }
     else leaveGuest();
   },
   nextGame() {
@@ -184,6 +195,7 @@ async function startHosting(next, match = null) {
   endOnline();
   clearChat();
   if (!match) forgetMatch();
+  chatRelay.restorePids(session.get(BANNED_PIDS_KEY));
   role = "host";
   plan = { ...next };
   netGame = 0;
@@ -302,6 +314,7 @@ function stopHosting() {
   clearTimeout(hostWaitTimer);
   host?.close();
   host = null;
+  guestPids.clear();
   role = null;
   online = null;
   clearChat();
@@ -337,15 +350,23 @@ function onHostMessage(message, from) {
   const ply = Number.isInteger(message.ply) ? message.ply : -1;
 
   switch (message.type) {
-    case "hello":
+    case "hello": {
+      const pid = validPlayerId(message.pid);
+      if (chatRelay.isBanned(from, pid)) {
+        // Refused before it takes a seat: told, closed, and its peer id banned too.
+        host.kick(from);
+        return;
+      }
       if (message.v !== PROTOCOL_VERSION) {
         host.send({ type: "old", v: PROTOCOL_VERSION }, from);
         return;
       }
+      if (pid) guestPids.set(from, pid);
       if (!g || g.mode !== "network") startNetworkGame();
       else if (g.netGame) host.send(game.snapshot(), from);
       renderBar();
       return;
+    }
     case "move":
       if (!live || !Number.isInteger(message.col) || message.col < 0 || message.col >= COLS) break;
       if (ply !== g.moves.length || game.state().pos.toMove !== YELLOW) break;
@@ -427,12 +448,19 @@ function sendChat(text) {
   }
 }
 
+// The host left on purpose or asked for a brand-new code: nobody stays removed.
+function forgetBans() {
+  chatRelay.clearPids();
+  session.remove(BANNED_PIDS_KEY);
+}
+
 function kickGuest() {
   if (role !== "host" || !host) return;
   for (const id of [...host.links.keys()]) {
-    chatRelay.ban(id);
+    chatRelay.ban(id, guestPids.get(id));
     host.kick(id);
   }
+  session.set(BANNED_PIDS_KEY, chatRelay.savePids());
   opponentGone("You removed your opponent.");
 }
 
@@ -1015,7 +1043,10 @@ export function initMultiplayer({ joinCode } = {}) {
     $("copyLinkLabel").textContent = (await copyText(joinLink(code))) ? "Copied" : "Copy failed";
   });
   $("newCodeBtn").addEventListener("click", () => {
-    if (role === "host") restartWithFreshCode();
+    if (role === "host") {
+      forgetBans();
+      restartWithFreshCode();
+    }
   });
   $("netRetryBtn").addEventListener("click", () => {
     if (retryAction === "search") startSearch();
@@ -1023,8 +1054,10 @@ export function initMultiplayer({ joinCode } = {}) {
   });
   $("netCancelBtn").addEventListener("click", () => {
     cancelSearch();
-    if (role === "host") stopHosting();
-    else leaveGuest();
+    if (role === "host") {
+      forgetBans();
+      stopHosting();
+    } else leaveGuest();
     online = null;
     game.endGame();
   });

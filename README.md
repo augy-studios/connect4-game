@@ -114,9 +114,12 @@ speech bubble button opens a small chat panel.
   confirm). The guest sees "The host removed you from the game.", and its peer
   id is refused for the rest of the session. The host's code is replaced, as
   when a guest leaves.
+- Kicks also use a hidden random per-browser id, so a reload does not get
+  round them. The id is not the leaderboard key and never leaves the game
+  connection.
 - `js/chat-relay.js` holds the host's decisions with no DOM, tested by
   `scripts/test-chat.mjs`. An older build ignores chat messages it does not
-  know, so `PROTOCOL_VERSION` is unchanged.
+  know, so `PROTOCOL_VERSION` was unchanged then; the hidden id raised it to 2.
 
 ## The relay: cost and emergency stop
 

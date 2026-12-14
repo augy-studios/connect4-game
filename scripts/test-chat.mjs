@@ -5,7 +5,7 @@
 // Run: node scripts/test-chat.mjs
 
 import { cleanChat, makeRateLimit, CHAT_MAX, QUICK_CHAT } from "../main-site/js/chat-core.js";
-import { createChatRelay, HOST_ID } from "../main-site/js/chat-relay.js";
+import { createChatRelay, HOST_ID, parseBannedPids, BANNED_PIDS_CAP } from "../main-site/js/chat-relay.js";
 
 let failed = 0;
 const check = (name, ok) => {
@@ -50,6 +50,70 @@ check("not banned at first", !relay.isBanned("g1"));
 relay.ban("g1");
 check("banned after kick", relay.isBanned("g1") && relay.banned.has("g1"));
 check("others not banned", !relay.isBanned("g2"));
+
+// hidden player id
+let loads = 0;
+const PID = "11111111-2222-4333-8444-555555555555";
+const PID2 = "99999999-2222-4333-8444-555555555555";
+const { validPlayerId } = await freshPlayerId({});
+{
+  const store = {};
+  const a = await freshPlayerId(store);
+  const first = a.getPlayerId();
+  check("player id is valid", validPlayerId(first) === first);
+  check("player id stable across calls", a.getPlayerId() === first);
+  check("player id stored under its own key", store["uwugames.playerId"] === first && Object.keys(store).length === 1);
+  const b = await freshPlayerId(store);
+  check("player id stable across reloads", b.getPlayerId() === first);
+  const junk = { "uwugames.playerId": "no spaces allowed!" };
+  const c = await freshPlayerId(junk);
+  const fresh = c.getPlayerId();
+  check("junk stored id replaced", validPlayerId(fresh) === fresh && fresh !== "no spaces allowed!" && junk["uwugames.playerId"] === fresh);
+}
+check("valid id accepted", validPlayerId(PID) === PID);
+check("non-strings rejected", [null, undefined, 5, {}, [], true].every((v) => validPlayerId(v) === null));
+check("too short rejected", validPlayerId("abc1234") === null);
+check("too long rejected", validPlayerId("a".repeat(65)) === null && validPlayerId("a".repeat(64)) === "a".repeat(64));
+check("bad chars rejected", ["a".repeat(7) + " ", "ab cd1234", "abcd1234!", "abcd_1234", "abcd1234\n"].every((v) => validPlayerId(v) === null));
+
+// A banned pid is refused even from a new peer id, and bans survive a host reload.
+{
+  const hostA = createChatRelay();
+  hostA.ban("peer-old", PID);
+  check("old peer id still refused", hostA.isBanned("peer-old", null));
+  check("new peer id, same pid refused", hostA.isBanned("peer-new", PID));
+  check("other pid and peer allowed", !hostA.isBanned("peer-new", PID2));
+  check("junk pid does not match", !hostA.isBanned("peer-new", "x"));
+  hostA.ban("peer-x", "not valid!");
+  check("invalid pid never stored", hostA.bannedPids.size === 1);
+  const saved = hostA.savePids();
+  check("saved list is a JSON array of ids", JSON.stringify(JSON.parse(saved)) === JSON.stringify([PID]));
+  const hostB = createChatRelay(); // the reload: a new relay, the same code
+  check("a fresh relay knows nothing", !hostB.isBanned("peer-new", PID));
+  hostB.restorePids(saved);
+  check("ban survives a reload", hostB.isBanned("peer-new2", PID));
+  hostB.restorePids("not json");
+  hostB.restorePids('{"a":1}');
+  hostB.restorePids('["bad id", 5, "' + PID2 + '"]');
+  check("damaged saves ignored, good ids kept", hostB.bannedPids.size === 2 && hostB.isBanned("z", PID2));
+  hostB.clearPids();
+  check("cleared when the host leaves", !hostB.isBanned("peer-new", PID));
+  check("parseBannedPids tolerates null", parseBannedPids(null).length === 0);
+  const big = createChatRelay();
+  for (let i = 0; i < BANNED_PIDS_CAP + 5; i++) big.ban("p" + i, "abcdefgh-" + String(i).padStart(4, "0"));
+  check("pid bans capped", big.bannedPids.size === BANNED_PIDS_CAP && big.isBanned("q", "abcdefgh-" + String(BANNED_PIDS_CAP + 4).padStart(4, "0")) && !big.isBanned("q", "abcdefgh-0000"));
+}
+
+// A fresh copy of player-id.js on top of a stubbed localStorage, as after a page load.
+async function freshPlayerId(store) {
+  globalThis.localStorage = {
+    getItem: (k) => (k in store ? store[k] : null),
+    setItem: (k, v) => {
+      store[k] = String(v);
+    },
+  };
+  return import(`../main-site/js/player-id.js?load=${loads++}`);
+}
 
 if (failed) {
   console.error(`${failed} check(s) failed`);
