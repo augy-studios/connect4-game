@@ -38,7 +38,7 @@
 // 5. The computer's Web Worker (js/ai-worker.js) and the engine it runs are
 //    precached like any other module, so the computer plays offline.
 
-const VERSION = "connect4-v8";
+const VERSION = "connect4-v9";
 
 const SHELL = `connect4-shell-${VERSION}`;
 
