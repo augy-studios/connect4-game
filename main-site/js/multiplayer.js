@@ -225,7 +225,10 @@ async function startHosting(next, match = null) {
   }
   $("matchView").classList.toggle("hidden", !match);
   $("netTitle").textContent = online ? "Online match" : "Network game";
-  if (match?.resume) $("matchPlayers").textContent = `Reopened your online match: players can rejoin with code ${code}.`;
+  if (match?.resume) {
+    const what = match.plain ? "game" : "online match";
+    $("matchPlayers").textContent = `Reopened your ${what}. Players can rejoin with code ${code}.`;
+  }
   $("matchOptions").textContent = match?.resume ? "You start the game when the other player is back." : "";
 
   game.showPanel("net");
@@ -233,7 +236,7 @@ async function startHosting(next, match = null) {
   $("hostCode").textContent = code;
   $("hostQr").innerHTML = qrToSvg(joinLink(code));
   $("copyLinkLabel").textContent = "Copy link";
-  $("newCodeBtn").classList.toggle("hidden", Boolean(match));
+  $("newCodeBtn").classList.toggle("hidden", Boolean(match) && !match.plain);
   setRetry(false);
   setNetStatus(navigator.onLine === false ? "Network games need a connection to pair." : "Setting up the code.");
   if (online) {
@@ -266,6 +269,12 @@ async function startHosting(next, match = null) {
         joinRetryTimer = setTimeout(() => {
           if (host === mine && role === "host") startHosting(plan, match);
         }, MATCH_JOIN_RETRY_MS);
+        return;
+      }
+      if (match.plain) {
+        // Could not get the old code back: carry on under a new one.
+        store.remove(HOST_CODE_KEY);
+        startHosting(plan);
         return;
       }
       stopHosting();
@@ -1021,12 +1030,18 @@ function touchMatch() {
   if (record) session.set(MATCH_KEY, makeMatchRecord(record));
 }
 
+// So a reload hosts this code again, as an ordinary party.
+function keepPartyForReload() {
+  const m = savedMatch() ?? { players: [], settings: {} };
+  session.set(MATCH_KEY, makeMatchRecord({ ...m, role: "host", code, size: MATCH_SIZE }));
+}
+
 // Never searches again: a host reopens the same code, a guest rejoins it.
 function resumeMatch(record) {
   touchedAt = Date.now();
   session.set(MATCH_KEY, makeMatchRecord(record));
   if (record.role === "host") {
-    startHosting({ seed: null }, { code: record.code, resume: true, since: Date.now() });
+    startHosting({ seed: null }, { code: record.code, resume: true, plain: record.players.length === 0, since: Date.now() });
   } else {
     online = { role: "guest", code: record.code, since: Date.now(), resumed: true };
     join(record.code, { fromMatch: true });
@@ -1186,7 +1201,9 @@ export function initMultiplayer({ joinCode } = {}) {
 
   // The page is going: guests keep the code and rejoin when it reopens.
   window.addEventListener("pagehide", () => {
-    if (role === "host" && host) host.send({ type: "host-reload" });
+    if (role !== "host" || !host) return;
+    if (game.current()?.mode === "network" || host.links.size) keepPartyForReload();
+    host.send({ type: "host-reload" });
   });
 
   document.addEventListener("visibilitychange", () => {

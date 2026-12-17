@@ -30,6 +30,7 @@ check("bad role is null", parseMatchRecord(JSON.stringify({ role: "spectator", c
 check("bad code is null", parseMatchRecord(JSON.stringify({ role: "host", code: "ABC", at: now }), now) === null);
 check("no time is null", parseMatchRecord(JSON.stringify({ role: "host", code: "BCDFGH" }), now) === null);
 check("odd fields are cleaned", parseMatchRecord(JSON.stringify({ role: "host", code: "BCDFGH", at: now, size: "x", players: "no", settings: 5 }), now)?.size === 2);
+check("party record (no players) reads back", parseMatchRecord(makeMatchRecord({ role: "host", code: "bcdfgh" }, now), now)?.players.length === 0);
 check("key is connect4's", MATCH_KEY === "connect4.onlineMatch");
 
 if (failed) {
