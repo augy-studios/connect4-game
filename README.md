@@ -35,7 +35,8 @@ main-site/       the site Vercel deploys, including api/
 
 `docs/` holds the specs this is built to: `uwuapps-theme.md`,
 `uwuapps-retrofit-time-mode.md`, `update-bar-spec.md`, `STUN-p2p-spec.md` and
-`CFTURN-p2p-spec.md`, the relay fallback on top of the STUN one. `main-site/README.md` covers the app
+`CFTURN-p2p-spec.md`, the relay fallback on top of the STUN one, and
+`liquid-glass-spec.md`, how the liquid glass works. `main-site/README.md` covers the app
 itself: the modes, scoring, anti-cheat, network games and the API.
 
 ## First setup
